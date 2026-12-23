@@ -2,6 +2,10 @@
 
 面向大学生的原生 Android 课程表与日程管理应用，采用 **Kotlin + Jetpack Compose + Material 3** 开发。
 
+## 下载安装
+
+前往本仓库的 [Releases](https://github.com/HZQ-bot/college-schedule/releases) 页面下载最新版本的 `CollegeSchedule-v*.apk`，发送到 Android 手机直接点击安装即可。
+
 ## 主要功能
 
 - **周视图课程表**：支持 `HorizontalPager` 左右滑切换周次、单双周识别、节次时间展示、今天高亮、同时间段多课叠放提示、点击空白格快速新建课程。
@@ -33,5 +37,6 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-构建完成后，Debug APK 位于：
-`app\build\outputs\apk\debug\app-debug.apk`
+构建完成后，产物位于：
+- Debug APK：`app\build\outputs\apk\debug\app-debug.apk`
+- Release APK（执行 `.\gradlew.bat assembleRelease`，需在根目录配置本地 `keystore.properties`）：`app\build\outputs\apk\release\app-release.apk`
