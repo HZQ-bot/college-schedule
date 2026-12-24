@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.collegeschedule.data.db.Course
 import com.example.collegeschedule.ui.theme.COURSE_COLORS
+import com.example.collegeschedule.ui.theme.styleForColor
 
 private val DAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
@@ -215,21 +216,27 @@ fun CourseEditScreen(
       Text("颜色", style = MaterialTheme.typography.labelLarge)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         COURSE_COLORS.forEach { c ->
+          val chipStyle = styleForColor(c)
           Box(
             modifier = Modifier
               .size(32.dp)
               .clip(CircleShape)
               .background(Color(c))
               .border(
-                width = if (c == color) 2.5.dp else 0.dp,
-                color = MaterialTheme.colorScheme.onSurface,
+                width = if (c == color) 2.5.dp else 1.dp,
+                color = if (c == color) Color(chipStyle.textColor) else Color(chipStyle.borderColor),
                 shape = CircleShape,
               )
               .clickable { color = c },
             contentAlignment = Alignment.Center,
           ) {
             if (c == color) {
-              Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+              Icon(
+                Icons.Default.Check,
+                contentDescription = null,
+                tint = Color(chipStyle.textColor),
+                modifier = Modifier.size(18.dp),
+              )
             }
           }
         }

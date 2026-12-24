@@ -60,14 +60,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.collegeschedule.data.db.Course
 import com.example.collegeschedule.data.settings.AppSettings
 import com.example.collegeschedule.domain.WeekUtils
+import com.example.collegeschedule.ui.theme.styleForColor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 private val DAY_LABELS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 private val DATE_FMT = DateTimeFormatter.ofPattern("MM/dd")
-private val PERIOD_HEIGHT: Dp = 56.dp
-private val TIME_COL_WIDTH: Dp = 46.dp
+private val PERIOD_HEIGHT: Dp = 62.dp
+private val TIME_COL_WIDTH: Dp = 38.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,21 +193,29 @@ fun TimetableScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           list.forEach { course ->
+            val style = styleForColor(course.color)
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = Color(course.color).copy(alpha = 0.16f),
+              color = Color(style.bgColor),
               modifier = Modifier
                 .fillMaxWidth()
+                .border(0.8.dp, Color(style.borderColor), RoundedCornerShape(8.dp))
                 .clickable {
                   overlapChoices = null
                   onEditCourse(course.id)
                 },
             ) {
               Column(modifier = Modifier.padding(10.dp)) {
-                Text(course.name, fontWeight = FontWeight.SemiBold)
+                Text(course.name, fontWeight = FontWeight.SemiBold, color = Color(style.textColor))
+                val info = buildString {
+                  append("第${course.startPeriod}-${course.endPeriod}节")
+                  if (course.room.isNotBlank()) append(" · ${course.room}")
+                  if (course.teacher.isNotBlank()) append(" · ${course.teacher}")
+                }
                 Text(
-                  text = "第${course.startPeriod}-${course.endPeriod}节  ${course.room}",
+                  text = info,
                   style = MaterialTheme.typography.bodySmall,
+                  color = Color(style.textColor).copy(alpha = 0.85f),
                 )
               }
             }
@@ -362,16 +371,20 @@ private fun WeekGrid(
             val blockHeight = PERIOD_HEIGHT * (endP - startP + 1)
             val leftOffset = colWidth * (day - 1)
 
+            val cardStyle = styleForColor(primary.color)
+            val textColor = Color(cardStyle.textColor)
+
             Box(
               modifier = Modifier
                 .offset(x = leftOffset, y = topOffset)
                 .width(colWidth)
                 .height(blockHeight)
-                .padding(2.dp)
+                .padding(1.5.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(primary.color))
+                .background(Color(cardStyle.bgColor))
+                .border(0.8.dp, Color(cardStyle.borderColor), RoundedCornerShape(8.dp))
                 .clickable { onCourseClick(group) }
-                .padding(5.dp),
+                .padding(horizontal = 3.dp, vertical = 4.dp),
             ) {
               Column(
                 modifier = Modifier.fillMaxSize(),
@@ -379,44 +392,46 @@ private fun WeekGrid(
               ) {
                 Text(
                   text = primary.name,
-                  color = Color.White,
-                  fontSize = 11.sp,
-                  lineHeight = 13.sp,
+                  color = textColor,
+                  fontSize = 10.5.sp,
+                  lineHeight = 12.5.sp,
                   fontWeight = FontWeight.SemiBold,
-                  maxLines = if (endP > startP) 4 else 2,
+                  maxLines = if (endP > startP) 3 else 2,
                   overflow = TextOverflow.Ellipsis,
+                  modifier = if (group.size > 1) Modifier.padding(end = 14.dp) else Modifier,
                 )
                 if (primary.room.isNotBlank()) {
                   Text(
-                    text = "@${primary.room}",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 10.sp,
+                    text = primary.room,
+                    color = textColor.copy(alpha = 0.9f),
+                    fontSize = 9.5.sp,
                     lineHeight = 11.sp,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
                 if ((endP > startP || primary.name.startsWith("[考试]")) && primary.teacher.isNotBlank()) {
                   Text(
                     text = primary.teacher,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = textColor.copy(alpha = 0.78f),
                     fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    maxLines = 1,
+                    lineHeight = 10.5.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
               }
               if (group.size > 1) {
                 Surface(
-                  color = Color.Black.copy(alpha = 0.45f),
+                  color = textColor.copy(alpha = 0.16f),
                   shape = RoundedCornerShape(4.dp),
-                  modifier = Modifier.align(Alignment.BottomEnd),
+                  modifier = Modifier.align(Alignment.TopEnd),
                 ) {
                   Text(
                     text = "+${group.size - 1}",
-                    color = Color.White,
-                    fontSize = 9.sp,
+                    color = textColor,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
                   )
                 }

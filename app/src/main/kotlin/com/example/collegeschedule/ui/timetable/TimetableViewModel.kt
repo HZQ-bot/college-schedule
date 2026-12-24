@@ -7,7 +7,7 @@ import com.example.collegeschedule.data.db.CourseDao
 import com.example.collegeschedule.data.settings.AppSettings
 import com.example.collegeschedule.data.settings.SettingsRepository
 import com.example.collegeschedule.domain.WeekUtils
-import com.example.collegeschedule.ui.theme.COURSE_COLORS
+import com.example.collegeschedule.ui.theme.pickUnusedCourseColor
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,7 +61,7 @@ class TimetableViewModel(
           startPeriod = defaultPeriod.coerceIn(1, uiState.value.settings.periodsPerDay),
           endPeriod = end,
           weeks = (1..total).joinToString(","),
-          color = COURSE_COLORS.first(),
+          color = pickUnusedCourseColor(uiState.value.courses.map { it.color }),
           source = Course.SOURCE_MANUAL,
         )
       }

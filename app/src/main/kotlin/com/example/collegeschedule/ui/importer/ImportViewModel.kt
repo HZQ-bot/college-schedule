@@ -7,7 +7,8 @@ import com.example.collegeschedule.data.db.CourseDao
 import com.example.collegeschedule.data.settings.SettingsRepository
 import com.example.collegeschedule.importer.ImportResult
 import com.example.collegeschedule.importer.TimetableParserRegistry
-import com.example.collegeschedule.ui.theme.pickCourseColor
+import com.example.collegeschedule.ui.theme.EXAM_COLOR
+import com.example.collegeschedule.ui.theme.assignCourseColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +83,7 @@ class ImportViewModel(
   fun confirmImport(onDone: () -> Unit) {
     val result = _importPreview.value ?: return
     viewModelScope.launch {
+      val colorMap = assignCourseColors(result.courses.filterNot { it.isExam }.map { it.name })
       val entities = result.courses.map { p ->
         Course(
           name = p.name,
@@ -91,7 +93,7 @@ class ImportViewModel(
           startPeriod = p.startPeriod,
           endPeriod = p.endPeriod,
           weeks = p.weeks.sorted().joinToString(","),
-          color = if (p.isExam) 0xFFD32F2F.toInt() else pickCourseColor(p.name),
+          color = if (p.isExam) EXAM_COLOR else (colorMap[p.name.trim()] ?: EXAM_COLOR),
           note = p.note,
           source = Course.SOURCE_IMPORT,
         )
