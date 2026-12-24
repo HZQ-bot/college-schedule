@@ -4,3 +4,8 @@
 
 -dontwarn org.jsoup.**
 -keep class org.jsoup.** { *; }
+
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.example.collegeschedule.ui.importer.ImportJsBridge { *; }

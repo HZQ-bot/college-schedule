@@ -2,8 +2,11 @@ package com.example.collegeschedule.ui.importer
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -14,12 +17,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DesktopWindows
@@ -36,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,10 +81,118 @@ private const val EXTRACT_HTML_JS = """
 })();
 """
 
+private const val EXTRACT_SMART_JS = """
+(function() {
+  function dump(doc) {
+    var html = doc.documentElement ? doc.documentElement.outerHTML : '';
+    var frames = doc.querySelectorAll('iframe, frame');
+    for (var i = 0; i < frames.length; i++) {
+      try {
+        if (frames[i].contentDocument) {
+          html += '\n<!-- IFRAME -->\n' + dump(frames[i].contentDocument);
+        }
+      } catch (e) {}
+    }
+    return html;
+  }
+
+  var isChaoXingAdmin = (window.location.pathname.indexOf('/admin') === 0 && window.location.pathname.indexOf('/login') === -1) || !!document.getElementById('kbxx');
+  if (!isChaoXingAdmin || !window.fetch) {
+    window.AndroidImportBridge.onResult('html', dump(document));
+    return;
+  }
+
+  (async function() {
+    try {
+      var now = new Date();
+      var todayStr = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+
+      var allWeeks = [];
+      try {
+        var r1 = await fetch('/admin/getCurrentPkZc', { credentials: 'same-origin' });
+        var j1 = await r1.json();
+        if (j1 && j1.ret === 0 && Array.isArray(j1.data)) {
+          allWeeks = j1.data;
+        }
+      } catch (e) {}
+
+      var currentWeek = 0;
+      try {
+        var r2 = await fetch('/admin/getDayBz?rq=' + todayStr, { credentials: 'same-origin' });
+        var j2 = await r2.json();
+        if (j2 && j2.ret === 0 && j2.data && j2.data.xlrq && j2.data.xlrq.zc) {
+          currentWeek = parseInt(j2.data.xlrq.zc, 10) || 0;
+        }
+      } catch (e) {}
+
+      var targetWeeks = allWeeks.filter(function(w) { return w > 0; });
+      if (targetWeeks.length === 0) {
+        for (var k = 1; k <= 20; k++) targetWeeks.push(k);
+      }
+
+      var weeksData = {};
+      var hasAnyCourseData = false;
+      for (var i = 0; i < targetWeeks.length; i += 5) {
+        var batch = targetWeeks.slice(i, i + 5);
+        await Promise.all(batch.map(async function(w) {
+          try {
+            var res = await fetch('/admin/getXsdSykb', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+              body: 'type=&zc=' + encodeURIComponent(w)
+            });
+            var json = await res.json();
+            if (!json || json.ret !== 0 || !json.data || !json.data.jcKcxx) {
+              res = await fetch('/admin/getXsdSykb', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: 'type=1&zc=' + encodeURIComponent(w)
+              });
+              json = await res.json();
+            }
+            if (json && json.ret === 0 && json.data && json.data.jcKcxx) {
+              weeksData[String(w)] = json.data;
+              hasAnyCourseData = true;
+            }
+          } catch (e) {}
+        }));
+      }
+
+      if (hasAnyCourseData) {
+        window.AndroidImportBridge.onResult('chaoxing_json', JSON.stringify({
+          currentWeek: currentWeek,
+          allWeeks: allWeeks,
+          weeksData: weeksData
+        }));
+      } else {
+        window.AndroidImportBridge.onResult('html', dump(document));
+      }
+    } catch (err) {
+      window.AndroidImportBridge.onResult('html', dump(document));
+    }
+  })();
+})();
+"""
+
 private const val DESKTOP_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 private val DAY_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+class ImportJsBridge(
+  private val onResultCallback: (kind: String, payload: String) -> Unit,
+) {
+  private val mainHandler = Handler(Looper.getMainLooper())
+
+  @JavascriptInterface
+  fun onResult(kind: String, payload: String) {
+    mainHandler.post {
+      onResultCallback(kind, payload)
+    }
+  }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,8 +203,9 @@ fun ImportScreen(
 ) {
   val context = LocalContext.current
   val jwxtUrl by viewModel.jwxtUrl.collectAsStateWithLifecycle()
-  val previewCourses by viewModel.previewCourses.collectAsStateWithLifecycle()
+  val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
   val parseFailed by viewModel.parseFailed.collectAsStateWithLifecycle()
+  val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
   var mobileUa by remember { mutableStateOf<String?>(null) }
@@ -97,6 +213,16 @@ fun ImportScreen(
   var progress by remember { mutableIntStateOf(0) }
   var canGoBack by remember { mutableStateOf(false) }
   var showEditUrlDialog by remember { mutableStateOf(false) }
+
+  val jsBridge = remember(viewModel) {
+    ImportJsBridge { kind, payload ->
+      if (kind == "chaoxing_json") {
+        viewModel.parseChaoXingJson(payload)
+      } else {
+        viewModel.parseHtml(payload)
+      }
+    }
+  }
 
   BackHandler(enabled = canGoBack) {
     webViewRef?.goBack()
@@ -171,17 +297,21 @@ fun ImportScreen(
                 context.startActivity(Intent.createChooser(shareIntent, "分享页面源码"))
               }
             },
+            enabled = !isLoading,
             modifier = Modifier.weight(1f),
           ) {
             Text("保存页面源码")
           }
           Button(
             onClick = {
-              captureHtml { html -> viewModel.parseHtml(html) }
+              val wv = webViewRef ?: return@Button
+              viewModel.setLoading(true)
+              wv.evaluateJavascript(EXTRACT_SMART_JS, null)
             },
+            enabled = !isLoading,
             modifier = Modifier.weight(1f),
           ) {
-            Text("导入课表")
+            Text(if (isLoading) "正在读取课表..." else "导入课表")
           }
         }
       }
@@ -217,11 +347,15 @@ fun ImportScreen(
           }
         }
       } else {
-        if (progress in 1..99) {
-          LinearProgressIndicator(
-            progress = { progress / 100f },
-            modifier = Modifier.fillMaxWidth(),
-          )
+        if (progress in 1..99 || isLoading) {
+          if (isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+          } else {
+            LinearProgressIndicator(
+              progress = { progress / 100f },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
           AndroidView(
@@ -246,6 +380,7 @@ fun ImportScreen(
                 mobileUa = cleanMobileUa
                 settings.userAgentString = if (desktopMode) DESKTOP_UA else cleanMobileUa
 
+                addJavascriptInterface(jsBridge, "AndroidImportBridge")
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
@@ -311,21 +446,56 @@ fun ImportScreen(
     )
   }
 
-  previewCourses?.let { list ->
+  importPreview?.let { result ->
     AlertDialog(
       onDismissRequest = { viewModel.dismissPreview() },
-      title = { Text("识别到 ${list.size} 门课程") },
+      title = { Text("识别到 ${result.courses.size} 门课程") },
       text = {
-        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-          items(list) { c ->
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-              Text(c.name, fontWeight = FontWeight.SemiBold)
-              val dayText = DAY_NAMES.getOrElse(c.dayOfWeek - 1) { "周${c.dayOfWeek}" }
+        Column {
+          val metaParts = buildList {
+            result.semesterStartDate?.let { add("第1周周一：$it") }
+            result.totalWeeks?.let { add("共 $it 周") }
+            if (result.periodTimes.isNotEmpty()) {
+              add("每天 ${result.periodTimes.size} 节（${result.periodTimes.first().start}起）")
+            }
+          }
+          if (metaParts.isNotEmpty()) {
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
               Text(
-                text = "$dayText 第${c.startPeriod}-${c.endPeriod}节 · ${WeekUtils.formatWeeks(c.weeks)} · ${c.room}",
+                text = "已自动同步作息与校历：\n" + metaParts.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(10.dp),
               )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+          }
+
+          LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+            items(result.courses) { c ->
+              Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                Text(c.name, fontWeight = FontWeight.SemiBold)
+                val dayText = DAY_NAMES.getOrElse(c.dayOfWeek - 1) { "周${c.dayOfWeek}" }
+                val periodText = if (c.startPeriod == c.endPeriod) {
+                  "第${c.startPeriod}节"
+                } else {
+                  "第${c.startPeriod}-${c.endPeriod}节"
+                }
+                val detail = buildString {
+                  append("$dayText $periodText · ${WeekUtils.formatWeeks(c.weeks)}")
+                  if (c.room.isNotBlank()) append(" · ${c.room}")
+                  if (c.teacher.isNotBlank()) append(" · ${c.teacher}")
+                }
+                Text(
+                  text = detail,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }

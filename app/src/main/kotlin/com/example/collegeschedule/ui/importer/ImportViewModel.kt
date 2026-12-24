@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.collegeschedule.data.db.Course
 import com.example.collegeschedule.data.db.CourseDao
 import com.example.collegeschedule.data.settings.SettingsRepository
-import com.example.collegeschedule.importer.ParsedCourse
+import com.example.collegeschedule.importer.ImportResult
 import com.example.collegeschedule.importer.TimetableParserRegistry
 import com.example.collegeschedule.ui.theme.pickCourseColor
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,23 +38,41 @@ class ImportViewModel(
     }
   }
 
-  private val _previewCourses = MutableStateFlow<List<ParsedCourse>?>(null)
-  val previewCourses: StateFlow<List<ParsedCourse>?> = _previewCourses
+  private val _importPreview = MutableStateFlow<ImportResult?>(null)
+  val importPreview: StateFlow<ImportResult?> = _importPreview
 
   private val _parseFailed = MutableStateFlow(false)
   val parseFailed: StateFlow<Boolean> = _parseFailed
 
-  fun parseHtml(html: String) {
-    val parsed = TimetableParserRegistry.parse(html)
-    if (parsed.isEmpty()) {
+  private val _isLoading = MutableStateFlow(false)
+  val isLoading: StateFlow<Boolean> = _isLoading
+
+  fun setLoading(loading: Boolean) {
+    _isLoading.value = loading
+  }
+
+  fun parseChaoXingJson(json: String) {
+    _isLoading.value = false
+    val result = TimetableParserRegistry.parseChaoXingJson(json)
+    if (result.courses.isEmpty()) {
       _parseFailed.value = true
     } else {
-      _previewCourses.value = parsed
+      _importPreview.value = result
+    }
+  }
+
+  fun parseHtml(html: String) {
+    _isLoading.value = false
+    val result = TimetableParserRegistry.parseResult(html)
+    if (result.courses.isEmpty()) {
+      _parseFailed.value = true
+    } else {
+      _importPreview.value = result
     }
   }
 
   fun dismissPreview() {
-    _previewCourses.value = null
+    _importPreview.value = null
   }
 
   fun dismissFailure() {
@@ -62,9 +80,9 @@ class ImportViewModel(
   }
 
   fun confirmImport(onDone: () -> Unit) {
-    val list = _previewCourses.value ?: return
+    val result = _importPreview.value ?: return
     viewModelScope.launch {
-      val entities = list.map { p ->
+      val entities = result.courses.map { p ->
         Course(
           name = p.name,
           teacher = p.teacher,
@@ -78,7 +96,15 @@ class ImportViewModel(
         )
       }
       courseDao.replaceImported(entities)
-      _previewCourses.value = null
+
+      result.semesterStartDate?.let { settingsRepository.setSemesterStartDate(it) }
+      result.totalWeeks?.let { settingsRepository.setTotalWeeks(it) }
+      result.periodsPerDay?.let { settingsRepository.setPeriodsPerDay(it) }
+      if (result.periodTimes.isNotEmpty()) {
+        settingsRepository.setPeriodTimes(result.periodTimes)
+      }
+
+      _importPreview.value = null
       onDataChanged()
       onDone()
     }

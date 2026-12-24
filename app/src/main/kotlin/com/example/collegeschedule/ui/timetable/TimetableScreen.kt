@@ -85,15 +85,11 @@ fun TimetableScreen(
   val scope = rememberCoroutineScope()
   var menuExpanded by remember { mutableStateOf(false) }
   var overlapChoices by remember { mutableStateOf<List<Course>?>(null) }
-  var hasInitializedPage by remember { mutableStateOf(false) }
 
-  LaunchedEffect(state.todayWeek) {
-    if (!hasInitializedPage) {
-      hasInitializedPage = true
-      val target = (state.todayWeek - 1).coerceIn(0, totalWeeks - 1)
-      if (pagerState.currentPage != target) {
-        pagerState.scrollToPage(target)
-      }
+  LaunchedEffect(state.settings.semesterStartDate, state.todayWeek) {
+    val target = (state.todayWeek - 1).coerceIn(0, totalWeeks - 1)
+    if (pagerState.currentPage != target) {
+      pagerState.scrollToPage(target)
     }
   }
 
@@ -371,29 +367,42 @@ private fun WeekGrid(
                 .offset(x = leftOffset, y = topOffset)
                 .width(colWidth)
                 .height(blockHeight)
-                .padding(1.5.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .padding(2.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(Color(primary.color))
                 .clickable { onCourseClick(group) }
-                .padding(4.dp),
+                .padding(5.dp),
             ) {
-              Column(modifier = Modifier.fillMaxSize()) {
+              Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
                 Text(
                   text = primary.name,
                   color = Color.White,
                   fontSize = 11.sp,
                   lineHeight = 13.sp,
                   fontWeight = FontWeight.SemiBold,
-                  maxLines = 3,
+                  maxLines = if (endP > startP) 4 else 2,
                   overflow = TextOverflow.Ellipsis,
                 )
                 if (primary.room.isNotBlank()) {
                   Text(
                     text = "@${primary.room}",
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = Color.White.copy(alpha = 0.92f),
                     fontSize = 10.sp,
                     lineHeight = 11.sp,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                if (endP > startP && primary.teacher.isNotBlank()) {
+                  Text(
+                    text = primary.teacher,
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
