@@ -2,13 +2,16 @@ package com.example.collegeschedule.ui.importer
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,6 +74,9 @@ private const val EXTRACT_HTML_JS = """
 })();
 """
 
+private const val DESKTOP_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
 private val DAY_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -83,8 +92,11 @@ fun ImportScreen(
   val parseFailed by viewModel.parseFailed.collectAsStateWithLifecycle()
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
+  var mobileUa by remember { mutableStateOf<String?>(null) }
+  var desktopMode by remember { mutableStateOf(false) }
   var progress by remember { mutableIntStateOf(0) }
   var canGoBack by remember { mutableStateOf(false) }
+  var showEditUrlDialog by remember { mutableStateOf(false) }
 
   BackHandler(enabled = canGoBack) {
     webViewRef?.goBack()
@@ -108,6 +120,26 @@ fun ImportScreen(
           }
         },
         actions = {
+          if (jwxtUrl.isNotBlank()) {
+            IconButton(
+              onClick = {
+                val nextDesktop = !desktopMode
+                desktopMode = nextDesktop
+                webViewRef?.let { wv ->
+                  wv.settings.userAgentString = if (nextDesktop) DESKTOP_UA else (mobileUa ?: wv.settings.userAgentString)
+                  wv.reload()
+                }
+              },
+            ) {
+              Icon(
+                imageVector = if (desktopMode) Icons.Default.PhoneAndroid else Icons.Default.DesktopWindows,
+                contentDescription = if (desktopMode) "切换手机版" else "切换电脑版",
+              )
+            }
+            IconButton(onClick = { showEditUrlDialog = true }) {
+              Icon(Icons.Default.Edit, contentDescription = "修改网址")
+            }
+          }
           IconButton(onClick = { webViewRef?.reload() }) {
             Icon(Icons.Default.Refresh, contentDescription = "刷新")
           }
@@ -191,36 +223,92 @@ fun ImportScreen(
             modifier = Modifier.fillMaxWidth(),
           )
         }
-        AndroidView(
-          modifier = Modifier.fillMaxSize(),
-          factory = { ctx ->
-            WebView(ctx).apply {
-              settings.javaScriptEnabled = true
-              settings.domStorageEnabled = true
-              settings.useWideViewPort = true
-              settings.loadWithOverviewMode = true
-              settings.builtInZoomControls = true
-              settings.displayZoomControls = false
-              CookieManager.getInstance().setAcceptCookie(true)
-              CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-              webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
-                override fun onPageFinished(view: WebView?, url: String?) {
-                  canGoBack = view?.canGoBack() == true
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+          AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+              WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                val cleanMobileUa = settings.userAgentString.replace("; wv", "")
+                mobileUa = cleanMobileUa
+                settings.userAgentString = if (desktopMode) DESKTOP_UA else cleanMobileUa
+
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                webViewClient = object : WebViewClient() {
+                  override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val scheme = request?.url?.scheme?.lowercase()
+                    return scheme != "http" && scheme != "https"
+                  }
+
+                  override fun onPageFinished(view: WebView?, url: String?) {
+                    canGoBack = view?.canGoBack() == true
+                  }
                 }
-              }
-              webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                  progress = newProgress
+                webChromeClient = object : WebChromeClient() {
+                  override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                  }
                 }
+                loadUrl(jwxtUrl)
+                webViewRef = this
               }
-              loadUrl(jwxtUrl)
-              webViewRef = this
-            }
-          },
-        )
+            },
+          )
+        }
       }
     }
+  }
+
+  if (showEditUrlDialog) {
+    var editingUrl by remember(jwxtUrl) { mutableStateOf(jwxtUrl) }
+    AlertDialog(
+      onDismissRequest = { showEditUrlDialog = false },
+      title = { Text("修改教务系统网址") },
+      text = {
+        OutlinedTextField(
+          value = editingUrl,
+          onValueChange = { editingUrl = it },
+          label = { Text("教务系统网址") },
+          placeholder = { Text("https://jwxt.example.edu.cn") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            val trimmed = editingUrl.trim()
+            if (trimmed.isNotEmpty()) {
+              val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                trimmed
+              } else {
+                "https://$trimmed"
+              }
+              viewModel.saveJwxtUrl(normalized)
+              webViewRef?.loadUrl(normalized)
+            }
+            showEditUrlDialog = false
+          },
+        ) { Text("确定") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showEditUrlDialog = false }) { Text("取消") }
+      },
+    )
   }
 
   previewCourses?.let { list ->
