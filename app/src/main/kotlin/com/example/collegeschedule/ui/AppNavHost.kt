@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +45,11 @@ private val TABS = listOf(
 )
 
 @Composable
-fun AppNavHost(onDataChanged: () -> Unit = {}) {
+fun AppNavHost(
+  onDataChanged: () -> Unit = {},
+  sharedText: String? = null,
+  onConsumeSharedText: () -> Unit = {},
+) {
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = backStackEntry?.destination?.route
@@ -54,10 +59,20 @@ fun AppNavHost(onDataChanged: () -> Unit = {}) {
     TimetableViewModel(c.courseDao, c.settingsRepository, onDataChanged)
   }
   val eventsVm = appViewModel { c ->
-    EventsViewModel(c.eventDao, onDataChanged)
+    EventsViewModel(c.eventDao, c.pendingScheduleDao, onDataChanged)
   }
   val settingsVm = appViewModel { c ->
     SettingsViewModel(c.settingsRepository, c.courseDao, onDataChanged)
+  }
+
+  LaunchedEffect(sharedText) {
+    if (!sharedText.isNullOrBlank()) {
+      navController.navigate("events") {
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+      }
+    }
   }
 
   Scaffold(
@@ -106,6 +121,8 @@ fun AppNavHost(onDataChanged: () -> Unit = {}) {
           viewModel = eventsVm,
           onAddEvent = { navController.navigate("event_edit/-1") },
           onEditEvent = { id -> navController.navigate("event_edit/$id") },
+          sharedText = sharedText,
+          onConsumeSharedText = onConsumeSharedText,
         )
       }
       composable("settings") {

@@ -34,20 +34,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.collegeschedule.capture.ScheduleNotificationListener
 import java.time.Instant
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
+  val context = LocalContext.current
   val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+  var hasNotifyAccess by remember { mutableStateOf(ScheduleNotificationListener.isAccessGranted(context)) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    hasNotifyAccess = ScheduleNotificationListener.isAccessGranted(context)
+  }
 
   var showStartPicker by remember { mutableStateOf(false) }
   var showPeriodTimesDialog by remember { mutableStateOf(false) }
   var editingPeriodIndex by remember { mutableStateOf<Int?>(null) }
   var showUrlDialog by remember { mutableStateOf(false) }
+  var showWhitelistDialog by remember { mutableStateOf(false) }
+  var showBlacklistDialog by remember { mutableStateOf(false) }
+  var showAiDialog by remember { mutableStateOf(false) }
   var showClearConfirm by remember { mutableStateOf(false) }
   var clearedNotice by remember { mutableStateOf(false) }
 
@@ -135,6 +150,113 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
       }
       item { HorizontalDivider() }
       item {
+        Text(
+          text = "消息自动识别日程（学习通 / QQ）",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("通知使用权") },
+          supportingContent = {
+            Text(
+              if (hasNotifyAccess) "已授权（可读取学习通与 QQ 通知）"
+              else "未授权（点击前往系统设置开启）",
+            )
+          },
+          modifier = Modifier.clickable { ScheduleNotificationListener.openAccessSettings(context) },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("启用消息自动识别") },
+          supportingContent = { Text("收到相关通知时自动解析时间与地点") },
+          trailingContent = {
+            Switch(
+              checked = settings.notifyCaptureEnabled,
+              onCheckedChange = { enabled ->
+                viewModel.setNotifyCaptureEnabled(enabled)
+                if (enabled && !hasNotifyAccess) {
+                  ScheduleNotificationListener.openAccessSettings(context)
+                }
+              },
+            )
+          },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("监听超星学习通") },
+          trailingContent = {
+            Switch(
+              checked = settings.captureChaoxing,
+              onCheckedChange = { viewModel.setCaptureChaoxing(it) },
+            )
+          },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("监听 QQ / TIM") },
+          trailingContent = {
+            Switch(
+              checked = settings.captureQq,
+              onCheckedChange = { viewModel.setCaptureQq(it) },
+            )
+          },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("识别后自动加入日程") },
+          supportingContent = {
+            Text(if (settings.autoAddSchedule) "已开启：直接入库并弹通知" else "已关闭：先进入日程页待确认列表")
+          },
+          trailingContent = {
+            Switch(
+              checked = settings.autoAddSchedule,
+              onCheckedChange = { viewModel.setAutoAddSchedule(it) },
+            )
+          },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("群名 / 发送者白名单") },
+          supportingContent = {
+            Text(settings.senderWhitelist.ifBlank { "未限制（推荐填写班级群、课程群关键词，用逗号分隔）" })
+          },
+          modifier = Modifier.clickable { showWhitelistDialog = true },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("忽略关键词黑名单") },
+          supportingContent = {
+            Text(settings.keywordBlacklist.ifBlank { "未设置（命中的闲聊/广告消息会被忽略）" })
+          },
+          modifier = Modifier.clickable { showBlacklistDialog = true },
+        )
+      }
+      item {
+        ListItem(
+          headlineContent = { Text("AI 增强识别（OpenAI 兼容接口）") },
+          supportingContent = {
+            val status = if (settings.aiEnabled && settings.aiApiKey.isNotBlank()) {
+              "已启用 · ${settings.aiModel}（失败自动回退本地规则）"
+            } else {
+              "未配置（当前使用免费离线本地规则）"
+            }
+            Text(status)
+          },
+          modifier = Modifier.clickable { showAiDialog = true },
+        )
+      }
+      item { HorizontalDivider() }
+      item {
         ListItem(
           headlineContent = { Text("教务系统地址") },
           supportingContent = { Text(settings.jwxtUrl.ifBlank { "未设置（点击填写学校教务系统网址）" }) },
@@ -213,6 +335,109 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }) { Text("保存") }
       },
       dismissButton = { TextButton(onClick = { editingPeriodIndex = null }) { Text("取消") } },
+    )
+  }
+
+  if (showWhitelistDialog) {
+    var text by remember(settings.senderWhitelist) { mutableStateOf(settings.senderWhitelist) }
+    AlertDialog(
+      onDismissRequest = { showWhitelistDialog = false },
+      title = { Text("群名 / 发送者白名单") },
+      text = {
+        OutlinedTextField(
+          value = text,
+          onValueChange = { text = it },
+          label = { Text("逗号分隔，留空表示不限制") },
+          placeholder = { Text("例如：班级群,高数,辅导员") },
+          minLines = 2,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          viewModel.setSenderWhitelist(text)
+          showWhitelistDialog = false
+        }) { Text("保存") }
+      },
+      dismissButton = { TextButton(onClick = { showWhitelistDialog = false }) { Text("取消") } },
+    )
+  }
+
+  if (showBlacklistDialog) {
+    var text by remember(settings.keywordBlacklist) { mutableStateOf(settings.keywordBlacklist) }
+    AlertDialog(
+      onDismissRequest = { showBlacklistDialog = false },
+      title = { Text("忽略关键词黑名单") },
+      text = {
+        OutlinedTextField(
+          value = text,
+          onValueChange = { text = it },
+          label = { Text("逗号分隔") },
+          placeholder = { Text("例如：广告,代拿,拼车,红包") },
+          minLines = 2,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          viewModel.setKeywordBlacklist(text)
+          showBlacklistDialog = false
+        }) { Text("保存") }
+      },
+      dismissButton = { TextButton(onClick = { showBlacklistDialog = false }) { Text("取消") } },
+    )
+  }
+
+  if (showAiDialog) {
+    var enabled by remember(settings.aiEnabled) { mutableStateOf(settings.aiEnabled) }
+    var baseUrl by remember(settings.aiBaseUrl) { mutableStateOf(settings.aiBaseUrl) }
+    var apiKey by remember(settings.aiApiKey) { mutableStateOf(settings.aiApiKey) }
+    var model by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
+    AlertDialog(
+      onDismissRequest = { showAiDialog = false },
+      title = { Text("AI 增强识别设置") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            "API Key 仅保存在本机，不会上传到任何第三方服务器。留空时自动使用免费离线本地规则。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          ListItem(
+            headlineContent = { Text("启用 AI 增强识别") },
+            trailingContent = { Switch(checked = enabled, onCheckedChange = { enabled = it }) },
+          )
+          OutlinedTextField(
+            value = baseUrl,
+            onValueChange = { baseUrl = it },
+            label = { Text("Base URL") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            label = { Text("API Key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = model,
+            onValueChange = { model = it },
+            label = { Text("Model") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          viewModel.setAiConfig(enabled, baseUrl, apiKey, model)
+          showAiDialog = false
+        }) { Text("保存") }
+      },
+      dismissButton = { TextButton(onClick = { showAiDialog = false }) { Text("取消") } },
     )
   }
 

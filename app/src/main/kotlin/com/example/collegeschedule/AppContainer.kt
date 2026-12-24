@@ -6,6 +6,7 @@ import androidx.room.Room
 import com.example.collegeschedule.data.db.AppDatabase
 import com.example.collegeschedule.data.db.CourseDao
 import com.example.collegeschedule.data.db.EventDao
+import com.example.collegeschedule.data.db.PendingScheduleDao
 import com.example.collegeschedule.data.settings.SettingsRepository
 import com.example.collegeschedule.reminder.ReminderScheduler
 import com.example.collegeschedule.widget.TodayWidget
@@ -20,11 +21,13 @@ class AppContainer(context: Context) {
 
   val database: AppDatabase by lazy {
     Room.databaseBuilder(appContext, AppDatabase::class.java, "college_schedule.db")
+      .addMigrations(AppDatabase.MIGRATION_1_2)
       .build()
   }
 
   val courseDao: CourseDao get() = database.courseDao()
   val eventDao: EventDao get() = database.eventDao()
+  val pendingScheduleDao: PendingScheduleDao get() = database.pendingScheduleDao()
   val settingsRepository: SettingsRepository by lazy { SettingsRepository(appContext) }
 
   fun onDataChanged() {

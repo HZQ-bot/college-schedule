@@ -27,9 +27,21 @@ data class AppSettings(
   val courseRemindMinutes: Int = 15,
   val showWeekend: Boolean = true,
   val jwxtUrl: String = DEFAULT_JWXT_URL,
+  val notifyCaptureEnabled: Boolean = false,
+  val captureChaoxing: Boolean = true,
+  val captureQq: Boolean = true,
+  val autoAddSchedule: Boolean = true,
+  val senderWhitelist: String = "",
+  val keywordBlacklist: String = "",
+  val aiEnabled: Boolean = false,
+  val aiBaseUrl: String = DEFAULT_AI_BASE_URL,
+  val aiApiKey: String = "",
+  val aiModel: String = DEFAULT_AI_MODEL,
 ) {
   companion object {
     const val DEFAULT_JWXT_URL = ""
+    const val DEFAULT_AI_BASE_URL = "https://api.deepseek.com/v1"
+    const val DEFAULT_AI_MODEL = "deepseek-chat"
 
     val DEFAULT_PERIOD_TIMES = listOf(
       PeriodTime("08:00", "08:45"),
@@ -60,6 +72,16 @@ class SettingsRepository(private val context: Context) {
     val COURSE_REMIND_MINUTES = intPreferencesKey("course_remind_minutes")
     val SHOW_WEEKEND = booleanPreferencesKey("show_weekend")
     val JWXT_URL = stringPreferencesKey("jwxt_url")
+    val NOTIFY_CAPTURE_ENABLED = booleanPreferencesKey("notify_capture_enabled")
+    val CAPTURE_CHAOXING = booleanPreferencesKey("capture_chaoxing")
+    val CAPTURE_QQ = booleanPreferencesKey("capture_qq")
+    val AUTO_ADD_SCHEDULE = booleanPreferencesKey("auto_add_schedule")
+    val SENDER_WHITELIST = stringPreferencesKey("sender_whitelist")
+    val KEYWORD_BLACKLIST = stringPreferencesKey("keyword_blacklist")
+    val AI_ENABLED = booleanPreferencesKey("ai_enabled")
+    val AI_BASE_URL = stringPreferencesKey("ai_base_url")
+    val AI_API_KEY = stringPreferencesKey("ai_api_key")
+    val AI_MODEL = stringPreferencesKey("ai_model")
   }
 
   val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -77,6 +99,16 @@ class SettingsRepository(private val context: Context) {
       courseRemindMinutes = (prefs[Keys.COURSE_REMIND_MINUTES] ?: 15).coerceAtLeast(0),
       showWeekend = prefs[Keys.SHOW_WEEKEND] ?: true,
       jwxtUrl = prefs[Keys.JWXT_URL]?.trim().orEmpty(),
+      notifyCaptureEnabled = prefs[Keys.NOTIFY_CAPTURE_ENABLED] ?: false,
+      captureChaoxing = prefs[Keys.CAPTURE_CHAOXING] ?: true,
+      captureQq = prefs[Keys.CAPTURE_QQ] ?: true,
+      autoAddSchedule = prefs[Keys.AUTO_ADD_SCHEDULE] ?: true,
+      senderWhitelist = prefs[Keys.SENDER_WHITELIST].orEmpty(),
+      keywordBlacklist = prefs[Keys.KEYWORD_BLACKLIST].orEmpty(),
+      aiEnabled = prefs[Keys.AI_ENABLED] ?: false,
+      aiBaseUrl = prefs[Keys.AI_BASE_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_AI_BASE_URL,
+      aiApiKey = prefs[Keys.AI_API_KEY].orEmpty(),
+      aiModel = prefs[Keys.AI_MODEL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_AI_MODEL,
     )
   }
 
@@ -110,6 +142,39 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun setJwxtUrl(url: String) {
     context.dataStore.edit { it[Keys.JWXT_URL] = url.trim() }
+  }
+
+  suspend fun setNotifyCaptureEnabled(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.NOTIFY_CAPTURE_ENABLED] = enabled }
+  }
+
+  suspend fun setCaptureChaoxing(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.CAPTURE_CHAOXING] = enabled }
+  }
+
+  suspend fun setCaptureQq(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.CAPTURE_QQ] = enabled }
+  }
+
+  suspend fun setAutoAddSchedule(autoAdd: Boolean) {
+    context.dataStore.edit { it[Keys.AUTO_ADD_SCHEDULE] = autoAdd }
+  }
+
+  suspend fun setSenderWhitelist(raw: String) {
+    context.dataStore.edit { it[Keys.SENDER_WHITELIST] = raw.trim() }
+  }
+
+  suspend fun setKeywordBlacklist(raw: String) {
+    context.dataStore.edit { it[Keys.KEYWORD_BLACKLIST] = raw.trim() }
+  }
+
+  suspend fun setAiConfig(enabled: Boolean, baseUrl: String, apiKey: String, model: String) {
+    context.dataStore.edit {
+      it[Keys.AI_ENABLED] = enabled
+      it[Keys.AI_BASE_URL] = baseUrl.trim().ifEmpty { AppSettings.DEFAULT_AI_BASE_URL }
+      it[Keys.AI_API_KEY] = apiKey.trim()
+      it[Keys.AI_MODEL] = model.trim().ifEmpty { AppSettings.DEFAULT_AI_MODEL }
+    }
   }
 
   private fun parsePeriodTimes(raw: String?, periodsPerDay: Int): List<PeriodTime> {

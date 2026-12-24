@@ -28,4 +28,7 @@ interface EventDao {
 
   @Query("UPDATE events SET done = :done WHERE id = :id")
   suspend fun setDone(id: Long, done: Boolean)
+
+  @Query("SELECT * FROM events WHERE title = :title AND ABS(startMillis - :startMillis) <= 900000 LIMIT 1")
+  suspend fun findSimilar(title: String, startMillis: Long): ScheduleEvent?
 }

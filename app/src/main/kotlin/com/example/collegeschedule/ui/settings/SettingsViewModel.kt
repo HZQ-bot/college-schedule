@@ -78,6 +78,34 @@ class SettingsViewModel(
     }
   }
 
+  fun setNotifyCaptureEnabled(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setNotifyCaptureEnabled(enabled) }
+  }
+
+  fun setCaptureChaoxing(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setCaptureChaoxing(enabled) }
+  }
+
+  fun setCaptureQq(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setCaptureQq(enabled) }
+  }
+
+  fun setAutoAddSchedule(autoAdd: Boolean) {
+    viewModelScope.launch { settingsRepository.setAutoAddSchedule(autoAdd) }
+  }
+
+  fun setSenderWhitelist(raw: String) {
+    viewModelScope.launch { settingsRepository.setSenderWhitelist(raw) }
+  }
+
+  fun setKeywordBlacklist(raw: String) {
+    viewModelScope.launch { settingsRepository.setKeywordBlacklist(raw) }
+  }
+
+  fun setAiConfig(enabled: Boolean, baseUrl: String, apiKey: String, model: String) {
+    viewModelScope.launch { settingsRepository.setAiConfig(enabled, baseUrl, apiKey, model) }
+  }
+
   fun clearImportedCourses(onDone: () -> Unit = {}) {
     viewModelScope.launch {
       courseDao.deleteBySource(Course.SOURCE_IMPORT)
