@@ -396,10 +396,10 @@ private fun WeekGrid(
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
-                if (endP > startP && primary.teacher.isNotBlank()) {
+                if ((endP > startP || primary.name.startsWith("[考试]")) && primary.teacher.isNotBlank()) {
                   Text(
                     text = primary.teacher,
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = Color.White.copy(alpha = 0.85f),
                     fontSize = 9.sp,
                     lineHeight = 10.sp,
                     maxLines = 1,

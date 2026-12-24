@@ -96,6 +96,26 @@ private const val EXTRACT_SMART_JS = """
     return html;
   }
 
+  function extractExamTableFromDoc(doc) {
+    var tables = doc.querySelectorAll('table');
+    for (var t = 0; t < tables.length; t++) {
+      var txt = tables[t].innerText || tables[t].textContent || '';
+      if (txt.indexOf('考试课程') !== -1 && txt.indexOf('考试时间') !== -1) {
+        return tables[t].outerHTML;
+      }
+    }
+    var frames = doc.querySelectorAll('iframe, frame');
+    for (var i = 0; i < frames.length; i++) {
+      try {
+        if (frames[i].contentDocument) {
+          var found = extractExamTableFromDoc(frames[i].contentDocument);
+          if (found) return found;
+        }
+      } catch (e) {}
+    }
+    return '';
+  }
+
   var isChaoXingAdmin = (window.location.pathname.indexOf('/admin') === 0 && window.location.pathname.indexOf('/login') === -1) || !!document.getElementById('kbxx');
   if (!isChaoXingAdmin || !window.fetch) {
     window.AndroidImportBridge.onResult('html', dump(document));
@@ -106,6 +126,17 @@ private const val EXTRACT_SMART_JS = """
     try {
       var now = new Date();
       var todayStr = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+
+      var examHtml = extractExamTableFromDoc(document);
+      if (!examHtml) {
+        try {
+          var rExam = await fetch('/admin/xsd/kwglXsdKscx', { credentials: 'same-origin' });
+          var examText = await rExam.text();
+          if (examText && examText.indexOf('考试时间') !== -1) {
+            examHtml = examText;
+          }
+        } catch (e) {}
+      }
 
       var allWeeks = [];
       try {
@@ -164,7 +195,8 @@ private const val EXTRACT_SMART_JS = """
         window.AndroidImportBridge.onResult('chaoxing_json', JSON.stringify({
           currentWeek: currentWeek,
           allWeeks: allWeeks,
-          weeksData: weeksData
+          weeksData: weeksData,
+          examHtml: examHtml
         }));
       } else {
         window.AndroidImportBridge.onResult('html', dump(document));
@@ -447,9 +479,16 @@ fun ImportScreen(
   }
 
   importPreview?.let { result ->
+    val examCount = result.courses.count { it.isExam }
+    val courseCount = result.courses.size - examCount
+    val previewTitle = if (examCount > 0) {
+      "识别到 $courseCount 门课程、$examCount 场考试"
+    } else {
+      "识别到 ${result.courses.size} 门课程"
+    }
     AlertDialog(
       onDismissRequest = { viewModel.dismissPreview() },
-      title = { Text("识别到 ${result.courses.size} 门课程") },
+      title = { Text(previewTitle) },
       text = {
         Column {
           val metaParts = buildList {

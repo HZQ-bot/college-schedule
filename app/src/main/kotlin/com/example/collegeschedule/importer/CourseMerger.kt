@@ -42,7 +42,10 @@ object CourseMerger {
   fun mergeConsecutive(courses: List<ParsedCourse>): List<ParsedCourse> {
     if (courses.isEmpty()) return emptyList()
 
-    val mergedPeriods = courses
+    val exams = courses.filter { it.isExam }
+    val normal = courses.filterNot { it.isExam }
+
+    val mergedPeriods = normal
       .groupBy {
         CourseTimeKey(
           name = it.name.trim(),
@@ -96,6 +99,7 @@ object CourseMerger {
           weeks = allWeeks,
         )
       }
+      .let { it + exams }
       .sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }, { it.name }))
   }
 

@@ -89,10 +89,16 @@ object ChaoXingJsonParser {
       emptyList()
     }
 
+    val mergedCourses = CourseMerger.aggregateWeeklyEntries(entries)
+    val examHtml = root.optString("examHtml", "")
+    val exams = ExamParser.parseExamsFromHtml(examHtml)
+    val (examCourses, maxExamWeek) = ExamParser.toParsedCourses(exams, semesterStart, orderedTimes)
+    val finalTotalWeeks = maxOf(totalWeeks ?: 0, maxExamWeek ?: 0).takeIf { it > 0 }
+
     return ImportResult(
-      courses = CourseMerger.aggregateWeeklyEntries(entries),
+      courses = mergedCourses + examCourses,
       semesterStartDate = semesterStart,
-      totalWeeks = totalWeeks,
+      totalWeeks = finalTotalWeeks,
       periodsPerDay = orderedTimes.size.takeIf { it > 0 },
       periodTimes = orderedTimes,
     )
@@ -190,10 +196,15 @@ class ChaoXingHtmlParser(
       }
     }
 
+    val mergedCourses = CourseMerger.mergeConsecutive(parsedCourses)
+    val exams = ExamParser.parseExamsFromHtml(html)
+    val (examCourses, maxExamWeek) = ExamParser.toParsedCourses(exams, semesterStart, periodTimes)
+    val finalTotalWeeks = maxOf(totalWeeks ?: 0, maxExamWeek ?: 0).takeIf { it > 0 }
+
     return ImportResult(
-      courses = CourseMerger.mergeConsecutive(parsedCourses),
+      courses = mergedCourses + examCourses,
       semesterStartDate = semesterStart,
-      totalWeeks = totalWeeks,
+      totalWeeks = finalTotalWeeks,
       periodsPerDay = periodTimes.size.takeIf { it > 0 },
       periodTimes = periodTimes,
     )

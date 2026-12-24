@@ -11,6 +11,8 @@ data class ParsedCourse(
   val startPeriod: Int,
   val endPeriod: Int,
   val weeks: List<Int>,
+  val note: String = "",
+  val isExam: Boolean = false,
 )
 
 data class ImportResult(

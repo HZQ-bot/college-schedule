@@ -91,7 +91,8 @@ class ImportViewModel(
           startPeriod = p.startPeriod,
           endPeriod = p.endPeriod,
           weeks = p.weeks.sorted().joinToString(","),
-          color = pickCourseColor(p.name),
+          color = if (p.isExam) 0xFFD32F2F.toInt() else pickCourseColor(p.name),
+          note = p.note,
           source = Course.SOURCE_IMPORT,
         )
       }

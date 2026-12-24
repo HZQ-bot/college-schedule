@@ -58,7 +58,11 @@ class TodayWidget : GlanceAppWidget() {
     val lines = buildList {
       todayCourses.forEach { c ->
         val pt = settings.periodTimes.getOrNull(c.startPeriod - 1)
-        val timeHint = pt?.start ?: "第${c.startPeriod}节"
+        val timeHint = if (c.name.startsWith("[考试]") && c.teacher.matches(Regex("^\\d{2}:\\d{2}-\\d{2}:\\d{2}$"))) {
+          c.teacher
+        } else {
+          pt?.start ?: "第${c.startPeriod}节"
+        }
         val roomHint = if (c.room.isNotBlank()) " · ${c.room}" else ""
         add("$timeHint  ${c.name}$roomHint")
       }

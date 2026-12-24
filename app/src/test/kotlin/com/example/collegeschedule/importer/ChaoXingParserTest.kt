@@ -165,4 +165,86 @@ class ChaoXingParserTest {
     assertEquals((1..16).toList(), c.weeks)
     assertEquals(2, result.periodTimes.size)
   }
+
+  @Test
+  fun parseChaoXingJson_withExams_mapsDatesTimesAndExtendsWeeks() {
+    val examHtml = """
+      <table>
+        <thead>
+          <tr>
+            <th>考试批次</th>
+            <th>考试课程</th>
+            <th>考试时间</th>
+            <th>考试地点</th>
+            <th>座位号</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>2026期末</td>
+            <td>软件工程</td>
+            <td>2026-09-19 18:30~20:30</td>
+            <td>教学楼A-101</td>
+            <td>12</td>
+          </tr>
+          <tr>
+            <td>2026期末</td>
+            <td>线性代数</td>
+            <td>2026-09-28 09:00~11:00</td>
+            <td>教学楼B-202</td>
+            <td>35</td>
+          </tr>
+        </tbody>
+      </table>
+    """.trimIndent()
+
+    val json = """
+      {
+        "currentWeek": 3,
+        "allWeeks": [1, 2, 3, 4],
+        "examHtml": ${org.json.JSONObject.quote(examHtml)},
+        "weeksData": {
+          "1": {
+            "jcKcxx": [
+              { "jc": 1, "kssj": "08:20", "jssj": "09:05", "kbxx": [] },
+              { "jc": 2, "kssj": "09:10", "jssj": "09:55", "kbxx": [] },
+              { "jc": 3, "kssj": "10:15", "jssj": "11:00", "kbxx": [] },
+              { "jc": 4, "kssj": "11:05", "jssj": "11:50", "kbxx": [] },
+              { "jc": 5, "kssj": "14:00", "jssj": "14:45", "kbxx": [] },
+              { "jc": 6, "kssj": "14:50", "jssj": "15:35", "kbxx": [] },
+              { "jc": 7, "kssj": "15:55", "jssj": "16:40", "kbxx": [] },
+              { "jc": 8, "kssj": "16:45", "jssj": "17:30", "kbxx": [] },
+              { "jc": 9, "kssj": "18:30", "jssj": "19:15", "kbxx": [] },
+              { "jc": 10, "kssj": "19:20", "jssj": "20:05", "kbxx": [] },
+              { "jc": 11, "kssj": "20:10", "jssj": "20:55", "kbxx": [] }
+            ]
+          }
+        }
+      }
+    """.trimIndent()
+
+    val today = LocalDate.of(2026, 9, 16) // 第3周 -> 第1周周一为 2026-08-31
+    val result = TimetableParserRegistry.parseChaoXingJson(json, today)
+
+    // 2026-09-28 在第5周，自动将 totalWeeks 从 4 扩展到 5
+    assertEquals(5, result.totalWeeks)
+    val exams = result.courses.filter { it.isExam }
+    assertEquals(2, exams.size)
+
+    val seExam = exams.first { it.name == "[考试] 软件工程" }
+    assertEquals(6, seExam.dayOfWeek) // 2026-09-19 周六
+    assertEquals(listOf(3), seExam.weeks)
+    assertEquals(9, seExam.startPeriod)
+    assertEquals(11, seExam.endPeriod)
+    assertEquals("18:30-20:30", seExam.teacher)
+    assertEquals("教学楼A-101 (12座)", seExam.room)
+
+    val laExam = exams.first { it.name == "[考试] 线性代数" }
+    assertEquals(1, laExam.dayOfWeek) // 2026-09-28 周一
+    assertEquals(listOf(5), laExam.weeks)
+    assertEquals(2, laExam.startPeriod)
+    assertEquals(3, laExam.endPeriod)
+    assertEquals("09:00-11:00", laExam.teacher)
+    assertEquals("教学楼B-202 (35座)", laExam.room)
+  }
 }

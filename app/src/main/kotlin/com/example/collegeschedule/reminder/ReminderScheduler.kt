@@ -58,16 +58,30 @@ object ReminderScheduler {
         val dow = d.dayOfWeek.value
         for (course in courses) {
           if (course.dayOfWeek != dow || week !in course.weekSet()) continue
-          val pt = settings.periodTimes.getOrNull(course.startPeriod - 1) ?: continue
-          val startTime = runCatching { LocalTime.parse(pt.start) }.getOrNull() ?: continue
+          val isExam = course.name.startsWith("[考试]")
+          val examStartStr = if (isExam) {
+            Regex("^(\\d{2}:\\d{2})-(\\d{2}:\\d{2})$").find(course.teacher.trim())?.groupValues?.get(1)
+          } else null
+          val pt = settings.periodTimes.getOrNull(course.startPeriod - 1)
+          val startStr = examStartStr ?: pt?.start ?: continue
+          val startTime = runCatching { LocalTime.parse(startStr) }.getOrNull() ?: continue
           val classStartMillis = d.atTime(startTime).atZone(zone).toInstant().toEpochMilli()
           val triggerMillis = classStartMillis - settings.courseRemindMinutes * 60_000L
           if (triggerMillis <= nowMillis || triggerMillis > horizonMillis) continue
 
           val reqCode = ("course_${course.id}_${d}_${course.startPeriod}").hashCode()
           val body = buildString {
-            append("${pt.start} 第${course.startPeriod}-${course.endPeriod}节")
+            if (isExam && examStartStr != null) {
+              append(course.teacher)
+            } else {
+              append("$startStr 第${course.startPeriod}-${course.endPeriod}节")
+            }
             if (course.room.isNotBlank()) append(" · ${course.room}")
+          }
+          val notifyTitle = if (isExam) {
+            "考试提醒：${course.name.removePrefix("[考试]").trim()}"
+          } else {
+            "即将上课：${course.name}"
           }
           scheduleAlarm(
             context = context,
@@ -75,7 +89,7 @@ object ReminderScheduler {
             requestCode = reqCode,
             triggerMillis = triggerMillis,
             channelId = NotificationChannels.COURSE_CHANNEL_ID,
-            title = "即将上课：${course.name}",
+            title = notifyTitle,
             body = body,
           )
           newCodes.add(reqCode.toString())
